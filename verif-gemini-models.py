@@ -1,34 +1,30 @@
 
-import requests
+from pathlib import Path
 import tomllib
 
-with open("config.toml", "rb") as f:
-    config = tomllib.load(f)
+import requests
 
-API_KEY = config["gemini"]["api_key"]
+from modules.gemini_models import lister_modeles, modele_accepte_images
 
-url = "https://generativelanguage.googleapis.com/v1beta/models"
 
-headers = {
-    "x-goog-api-key": API_KEY
-}
+BASE_DIR = Path(__file__).resolve().parent
 
-try:
-    response = requests.get(
-        url,
-        headers=headers,
-        params={"pageSize": 1000},
-        timeout=30
-    )
 
-    response.raise_for_status()
+def main():
+    with (BASE_DIR / "config.toml").open("rb") as config_file:
+        config = tomllib.load(config_file)
 
-    data = response.json()
+    api_key = config["gemini"]["api_key"]
+
+    try:
+        models = lister_modeles(api_key)
+    except requests.exceptions.RequestException as error:
+        print("Erreur API :", error)
+        return 1
 
     print("\n===== MODELES GEMINI DISPONIBLES =====\n")
 
-    for model in data.get("models", []):
-
+    for model in models:
         print("Nom :", model.get("name"))
         print("Description :", model.get("description"))
         print("Input tokens :", model.get("inputTokenLimit"))
@@ -36,12 +32,18 @@ try:
         print("Actions :", model.get("supportedGenerationMethods"))
         print("-" * 60)
 
-except requests.exceptions.RequestException as e:
-    print("Erreur API :", e)
+    print("\n===== MODELES COMPATIBLES AVEC generateContent ET LES IMAGES =====\n")
+    for model in models:
+        methods = model.get("supportedGenerationMethods", [])
+        if (
+            isinstance(methods, list)
+            and "generateContent" in methods
+            and modele_accepte_images(model)
+        ):
+            print(model.get("name"))
 
-for model in data.get("models", []):
+    return 0
 
-    actions = model.get("supportedGenerationMethods", [])
 
-    if "generateContent" in actions:
-        print(model["name"])
+if __name__ == "__main__":
+    raise SystemExit(main())

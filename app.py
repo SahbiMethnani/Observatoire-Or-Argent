@@ -445,6 +445,9 @@ nw = numerics.build_newton(df1[metal], n_nodes, node_type)
 
 header(df, df1, sources)
 
+if st.button("Allez à l'analyse profonde", type="primary"):
+    st.switch_page("pages/interpret-analyse.py")
+
 tabs = st.tabs(
     [
         "Vue 10 ans",

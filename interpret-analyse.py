@@ -2,12 +2,15 @@
 import base64
 import datetime
 from pathlib import Path
+from typing import Any
 
 import requests
 import tomllib
 import streamlit as st
 
 from docx import Document
+
+from modules.gemini_models import lister_modeles, modele_accepte_images
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -21,6 +24,9 @@ st.set_page_config(
     page_icon=str(LOGO_PATH),
     layout="wide"
 )
+
+if st.button("Retour à l'application principale"):
+    st.switch_page("app.py")
 
 
 st.markdown("""
@@ -63,11 +69,44 @@ try:
         config = tomllib.load(config_file)
 
     API_KEY = config["gemini"]["api_key"]
-    MODEL = config["gemini"]["model"]
 
 except Exception as e:
     st.error(f"Erreur de configuration : {e}")
     st.stop()
+
+
+@st.cache_data(ttl=3600)
+def charger_modeles_disponibles(api_key: str) -> list[dict[str, Any]]:
+    modeles = []
+    for model in lister_modeles(api_key):
+        methods = model.get("supportedGenerationMethods", [])
+        if (
+            isinstance(model.get("name"), str)
+            and isinstance(methods, list)
+            and "generateContent" in methods
+            and modele_accepte_images(model)
+        ):
+            modeles.append(model)
+    return modeles
+
+
+try:
+    MODELES_DISPONIBLES = charger_modeles_disponibles(API_KEY)
+except (requests.exceptions.RequestException, ValueError) as error:
+    st.error(f"Impossible de charger les modèles Gemini : {error}")
+    st.stop()
+
+if not MODELES_DISPONIBLES:
+    st.error(
+        "Aucun modèle Gemini compatible avec generateContent et l'entrée image "
+        "n'est disponible."
+    )
+    st.stop()
+
+MODELES_PAR_NOM = {
+    model["name"]: model
+    for model in MODELES_DISPONIBLES
+}
 
 
 
@@ -112,7 +151,7 @@ def lire_document_word(file_path):
 
 
 
-def analyser_rapport(texte_rapport, images_rapport):
+def analyser_rapport(texte_rapport, images_rapport, nom_modele):
 
     date_analyse = datetime.datetime.now().strftime(
         "%d/%m/%Y %H:%M"
@@ -161,7 +200,7 @@ Important :
 
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/"
-        f"models/{MODEL}:generateContent"
+        f"{nom_modele}:generateContent"
     )
 
     headers = {
@@ -239,7 +278,17 @@ with st.sidebar:
     with config_title_col:
         st.title("Configuration")
 
-    st.success(f"Modèle Gemini : {MODEL}")
+    modele_selectionne = st.selectbox(
+        "Modèle Gemini pour l'analyse",
+        options=list(MODELES_PAR_NOM),
+        format_func=lambda name: (
+            MODELES_PAR_NOM[name].get("displayName") or name
+        )
+    )
+    st.success(
+        f"Modèle sélectionné : "
+        f"{MODELES_PAR_NOM[modele_selectionne].get('displayName') or modele_selectionne}"
+    )
 
     st.markdown("---")
 
@@ -340,7 +389,11 @@ if st.button("Lancer l'analyse du marché", type="primary"):
 
         try:
 
-            texte_reponse = analyser_rapport(texte_rapport, images_rapport)
+            texte_reponse = analyser_rapport(
+                texte_rapport,
+                images_rapport,
+                modele_selectionne
+            )
 
             st.session_state["analyse"] = texte_reponse
 
