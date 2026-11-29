@@ -1,5 +1,8 @@
 
+import base64
 import datetime
+from pathlib import Path
+
 import requests
 import tomllib
 import streamlit as st
@@ -7,11 +10,15 @@ import streamlit as st
 from docx import Document
 
 
+BASE_DIR = Path(__file__).resolve().parent
+LOGO_PATH = BASE_DIR / "logo.png"
+CONFIGURATION_IMAGE_PATH = BASE_DIR / "configuration.png"
+REPORT_IMAGE_PATH = BASE_DIR / "rapport.webp"
 
 
 st.set_page_config(
-    page_title="Gold & Silver Analyzer",
-    page_icon="📊",
+    page_title="Gold & Silver Analyzer report",
+    page_icon=str(LOGO_PATH),
     layout="wide"
 )
 
@@ -70,6 +77,14 @@ def lire_document_word(file_path):
     doc = Document(file_path)
 
     contenu = []
+    images = [
+        {
+            "mime_type": part.content_type,
+            "data": part.blob
+        }
+        for part in doc.part.related_parts.values()
+        if part.content_type.startswith("image/")
+    ]
 
     for paragraph in doc.paragraphs:
         texte = paragraph.text.strip()
@@ -93,11 +108,11 @@ def lire_document_word(file_path):
             if ligne.strip():
                 contenu.append(ligne)
 
-    return "\n".join(contenu)
+    return "\n".join(contenu), images
 
 
 
-def analyser_rapport(texte_rapport):
+def analyser_rapport(texte_rapport, images_rapport):
 
     date_analyse = datetime.datetime.now().strftime(
         "%d/%m/%Y %H:%M"
@@ -137,6 +152,8 @@ Important :
 - Ne fabrique aucune donnée ni aucun prix.
 - Distingue les faits des hypothèses.
 - Signale les informations manquantes.
+- Analyse les graphiques intégrés au rapport lorsque leurs données sont lisibles.
+- Si un graphique est illisible ou ambigu, indique-le sans en déduire de valeur.
 - Présente une analyse claire et détaillée.
 - Les recommandations doivent être prudentes.
 - Ne prétends pas garantir les évolutions futures.
@@ -152,16 +169,18 @@ Important :
         "x-goog-api-key": API_KEY
     }
 
-    payload = {
-        "contents": [
-            {
-                "parts": [
-                    {
-                        "text": demande_modele
-                    }
-                ]
+    parts = [{"text": demande_modele}]
+    for index, image in enumerate(images_rapport, start=1):
+        parts.append({"text": f"Image {index} du rapport :"})
+        parts.append({
+            "inline_data": {
+                "mime_type": image["mime_type"],
+                "data": base64.b64encode(image["data"]).decode("ascii")
             }
-        ],
+        })
+
+    payload = {
+        "contents": [{"parts": parts}],
         "generationConfig": {
             "temperature": 0.4,
             "maxOutputTokens": 4000
@@ -193,11 +212,14 @@ Important :
         )
 
 
-st.markdown(
-    '<div class="title-style">📊 Gold & Silver Analyzer</div>',
-    unsafe_allow_html=True
-)
-
+logo_col, title_col = st.columns([0.08, 0.92])
+with logo_col:
+    st.image(str(LOGO_PATH), width=48)
+with title_col:
+    st.markdown(
+        '<div class="title-style">Gold & Silver Analyzer</div>',
+        unsafe_allow_html=True
+    )
 st.markdown(
     '<div class="subtitle-style">'
     'Analyse intelligente du marché de l’or et de l’argent'
@@ -211,7 +233,11 @@ st.divider()
 
 with st.sidebar:
 
-    st.title("⚙️ Configuration")
+    config_image_col, config_title_col = st.columns([0.2, 0.8])
+    with config_image_col:
+        st.image(str(CONFIGURATION_IMAGE_PATH), width=36)
+    with config_title_col:
+        st.title("Configuration")
 
     st.success(f"Modèle Gemini : {MODEL}")
 
@@ -233,11 +259,11 @@ with st.sidebar:
     st.caption("Gold & Silver Analyzer")
 
 
-file_path = "rapport_or_argent.docx"
+file_path = BASE_DIR / "rapport_or_argent.docx"
 
 try:
 
-    texte_rapport = lire_document_word(file_path)
+    texte_rapport, images_rapport = lire_document_word(file_path)
 
 except FileNotFoundError:
 
@@ -273,7 +299,11 @@ with col3:
 
 
 
-st.subheader("📄 Rapport source")
+report_image_col, report_title_col = st.columns([0.08, 0.92])
+with report_image_col:
+    st.image(str(REPORT_IMAGE_PATH), width=42)
+with report_title_col:
+    st.subheader("Rapport source")
 
 with st.expander("Afficher le contenu du rapport", expanded=True):
 
@@ -283,6 +313,17 @@ with st.expander("Afficher le contenu du rapport", expanded=True):
         height=350,
         disabled=True
     )
+
+    if images_rapport:
+        st.markdown("**Images et graphiques du rapport**")
+        image_columns = st.columns(2)
+        for index, image in enumerate(images_rapport):
+            with image_columns[index % len(image_columns)]:
+                st.image(
+                    image["data"],
+                    caption=f"Image {index + 1} du rapport",
+                    width=480
+                )
 
 
 
@@ -299,7 +340,7 @@ if st.button("Lancer l'analyse du marché", type="primary"):
 
         try:
 
-            texte_reponse = analyser_rapport(texte_rapport)
+            texte_reponse = analyser_rapport(texte_rapport, images_rapport)
 
             st.session_state["analyse"] = texte_reponse
 
