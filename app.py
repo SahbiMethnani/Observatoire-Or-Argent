@@ -56,6 +56,7 @@ def header(df, df1, sources):
         )
     st.caption(
         f"Données du {df.index[0]:%d/%m/%Y} au {df.index[-1]:%d/%m/%Y} - {len(df)} séances. "
+        f"Dernière séance disponible (pas de clôture le week-end ni les jours fériés). "
         f"Sources : Or = {sources.get('Or')}, Argent = {sources.get('Argent')}."
     )
 

@@ -7,6 +7,7 @@ from typing import Any
 import requests
 import tomllib
 import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
 
 from docx import Document
 
@@ -17,6 +18,34 @@ BASE_DIR = Path(__file__).resolve().parent
 LOGO_PATH = BASE_DIR / "logo.png"
 CONFIGURATION_IMAGE_PATH = BASE_DIR / "configuration.png"
 REPORT_IMAGE_PATH = BASE_DIR / "rapport.webp"
+
+
+def load_api_key() -> str:
+    try:
+        return st.secrets["gemini"]["api_key"]
+    except (StreamlitSecretNotFoundError, KeyError, TypeError):
+        pass
+
+    try:
+        return st.secrets["GEMINI_API_KEY"]
+    except (StreamlitSecretNotFoundError, KeyError, TypeError):
+        pass
+
+    config_path = BASE_DIR / "config.toml"
+    if not config_path.exists():
+        raise FileNotFoundError(
+            "Configurez gemini.api_key ou GEMINI_API_KEY dans les secrets "
+            "Streamlit."
+        )
+
+    with config_path.open("rb") as config_file:
+        config = tomllib.load(config_file)
+    try:
+        return config["gemini"]["api_key"]
+    except (KeyError, TypeError) as error:
+        raise ValueError(
+            "La clé gemini.api_key est absente de config.toml."
+        ) from error
 
 
 st.set_page_config(
@@ -65,12 +94,8 @@ st.markdown("""
 
 
 try:
-    with open("config.toml", "rb") as config_file:
-        config = tomllib.load(config_file)
-
-    API_KEY = config["gemini"]["api_key"]
-
-except Exception as e:
+    API_KEY = load_api_key()
+except (FileNotFoundError, OSError, tomllib.TOMLDecodeError, ValueError) as e:
     st.error(f"Erreur de configuration : {e}")
     st.stop()
 
