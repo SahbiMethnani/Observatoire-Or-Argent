@@ -18,6 +18,7 @@ BASE_DIR = Path(__file__).resolve().parent
 LOGO_PATH = BASE_DIR / "logo.png"
 CONFIGURATION_IMAGE_PATH = BASE_DIR / "configuration.png"
 REPORT_IMAGE_PATH = BASE_DIR / "rapport.webp"
+CALENDAR_ICON_PATH = BASE_DIR / "calendar.png"
 
 
 def load_api_key() -> str:
@@ -356,10 +357,8 @@ with col2:
     st.metric("Nombre de caractères", f"{len(texte_rapport):,}")
 
 with col3:
-    st.metric(
-        "📅Date",
-        datetime.datetime.now().strftime("%d/%m/%Y")
-    )
+    st.image(str(CALENDAR_ICON_PATH), width=36)
+    st.metric("Date", datetime.datetime.now().strftime("%d/%m/%Y"))
 
 
 
