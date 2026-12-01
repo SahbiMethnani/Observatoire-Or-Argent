@@ -48,16 +48,6 @@ def load_api_key() -> str:
         ) from error
 
 
-st.set_page_config(
-    page_title="Gold & Silver Analyzer report",
-    page_icon=str(LOGO_PATH),
-    layout="wide"
-)
-
-if st.button("Retour à l'application principale"):
-    st.switch_page("app.py")
-
-
 st.markdown("""
 <style>
     .main {
