@@ -12,10 +12,10 @@ from streamlit.errors import StreamlitSecretNotFoundError
 from docx import Document
 
 from modules.gemini_models import lister_modeles, modele_accepte_images
+from modules import theme
 
 
 BASE_DIR = Path(__file__).resolve().parent
-LOGO_PATH = BASE_DIR / "logo.png"
 CONFIGURATION_IMAGE_PATH = BASE_DIR / "configuration.png"
 REPORT_IMAGE_PATH = BASE_DIR / "rapport.webp"
 CALENDAR_ICON_PATH = BASE_DIR / "calendar.png"
@@ -49,36 +49,88 @@ def load_api_key() -> str:
         ) from error
 
 
+theme.inject_css()
+
 st.markdown("""
 <style>
-    .main {
-        background-color: #0e1117;
-    }
-
-    .report-card {
-        padding: 20px;
+    .analysis-hero {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        margin: 8px 0 22px;
+        padding: 24px 28px;
+        background: linear-gradient(115deg, #181A20 0%, #20252D 100%);
+        border: 1px solid #2B3139;
         border-radius: 12px;
-        background-color: #1c2330;
-        border: 1px solid #303846;
-        margin-bottom: 15px;
     }
-
-    .title-style {
-        font-size: 32px;
-        font-weight: bold;
-        color: #D4AF37;
-    }
-
-    .subtitle-style {
-        color: #B0B8C5;
-        font-size: 16px;
-    }
-
-    div.stButton > button {
-        width: 100%;
+    .analysis-hero-mark {
+        display: grid;
+        width: 48px;
+        height: 48px;
+        flex: 0 0 48px;
+        place-items: center;
         border-radius: 10px;
-        height: 50px;
-        font-weight: bold;
+        background: #F0B90B;
+        color: #0B0E11;
+        font-size: 1.4rem;
+        font-weight: 700;
+    }
+    .analysis-hero h1 {
+        margin: 0;
+        color: #EAECEF;
+        font-size: clamp(1.6rem, 3vw, 2.2rem);
+        line-height: 1.2;
+    }
+    .analysis-hero p {
+        margin: 5px 0 0;
+        color: #848E9C;
+        font-size: 0.95rem;
+    }
+    [data-testid="stExpander"] {
+        overflow: hidden;
+        background: #181A20;
+        border: 1px solid #2B3139;
+        border-radius: 10px;
+        color: #000000;
+    }
+    [data-testid="stExpander"] summary {
+        color: #000000;
+        font-weight: 600;
+    }
+    [data-testid="stTextArea"] label,
+    [data-testid="stTextArea"] [data-testid="stWidgetLabel"],
+    [data-testid="stTextArea"] [data-testid="stWidgetLabel"] p {
+        color: #FFFFFF !important;
+        font-weight: 700 !important;
+    }
+    [data-testid="stTextArea"] textarea,
+    [data-testid="stTextArea"] textarea:disabled {
+        background-color: #000000 !important;
+        border-color: #2B3139;
+        color: #FFFFFF !important;
+        font-weight: 700 !important;
+        opacity: 1;
+    }
+    textarea[aria-label="Contenu du document"]:disabled {
+        background-color: #000000 !important;
+        color: #FFFFFF !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        font-weight: 700 !important;
+        opacity: 1;
+    }
+    [data-testid="stAlert"] [data-testid="stMarkdownContainer"] p {
+        color: #F0B90B !important;
+    }
+    [data-testid="stImage"] img {
+        border-radius: 8px;
+    }
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        background: #181A20;
+        border: 1px solid #2B3139;
+        border-radius: 10px;
+    }
+    @media (max-width: 640px) {
+        .analysis-hero { padding: 20px; }
     }
 </style>
 """, unsafe_allow_html=True)
@@ -267,22 +319,18 @@ Important :
         )
 
 
-logo_col, title_col = st.columns([0.08, 0.92])
-with logo_col:
-    st.image(str(LOGO_PATH), width=48)
-with title_col:
-    st.markdown(
-        '<div class="title-style">Gold & Silver Analyzer</div>',
-        unsafe_allow_html=True
-    )
 st.markdown(
-    '<div class="subtitle-style">'
-    'Analyse intelligente du marché de l’or et de l’argent'
-    '</div>',
+    """
+    <div class="analysis-hero">
+        <div class="analysis-hero-mark">◆</div>
+        <div>
+            <h1>Analyse approfondie</h1>
+            <p>Marchés de l’or et de l’argent · Rapport, graphiques et analyse IA</p>
+        </div>
+    </div>
+    """,
     unsafe_allow_html=True
 )
-
-st.divider()
 
 
 
@@ -449,21 +497,18 @@ if "analyse" in st.session_state:
         f"{st.session_state['date_analyse']}"
     )
 
-    st.markdown("---")
+    with st.container(border=True):
+        st.markdown(
+            st.session_state["analyse"],
+            unsafe_allow_html=False
+        )
 
-    st.markdown(
-        st.session_state["analyse"],
-        unsafe_allow_html=False
-    )
-
-    st.download_button(
-        label="Télécharger l'analyse",
-        data=st.session_state["analyse"],
-        file_name="analyse_or_argent.txt",
-        mime="text/plain"
-    )
-
-    st.success("Analyse terminée avec succès.")
+        st.download_button(
+            label="Télécharger l'analyse",
+            data=st.session_state["analyse"],
+            file_name="analyse_or_argent.txt",
+            mime="text/plain"
+        )
 
 else:
 
