@@ -6,7 +6,7 @@ from datetime import datetime
 from modules import theme
 
 st.set_page_config(
-    page_title="Contactez-nous",
+    page_title="Contactez Nous",
     page_icon="&#9993;",
     layout="wide"
 )
@@ -157,7 +157,6 @@ div[data-testid="stFormSubmitButton"] > button:hover p {
 """, unsafe_allow_html=True)
 
 
-# En-tête
 st.markdown("""
 <div class="contact-header">
     <div class="contact-kicker">Support &amp; assistance</div>
@@ -212,7 +211,7 @@ with st.form("contact_form", clear_on_submit=True):
     if submitted:
 
         if not nom or not email or not message:
-            st.error("Veuillez remplir tous les champs obligatoires.")
+            st.warning("Veuillez remplir tous les champs obligatoires.")
 
         elif not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
             st.error("Veuillez saisir une adresse e-mail valide.")
