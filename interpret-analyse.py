@@ -1,4 +1,3 @@
-
 import base64
 import datetime
 from pathlib import Path
@@ -478,7 +477,7 @@ if st.button("Lancer l'analyse du marché", type="primary"):
         except requests.exceptions.Timeout:
 
             st.error(
-                "Le délai d'attente est dépassé. "
+                "Le délai d'attente est dépassé !"
                 "Veuillez réessayer."
             )
 
