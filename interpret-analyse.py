@@ -228,7 +228,9 @@ def analyser_rapport(texte_rapport, images_rapport, nom_modele):
 
     demande_modele = f"""
 Tu es un analyste financier expert spécialisé
-dans les marchés de l'or et de l'argent.
+dans les marchés de l'or et de l'argent l'analyse doit etre professionnelle 
+et constructives concentrer sur les derivées les points d'infelexion ainsi que les 
+condition geopolitiques qui peut faire un impact sur le prix de marché.
 
 Analyse le rapport suivant :
 
