@@ -174,20 +174,17 @@ st.markdown("""
     color: #626B78 !important;
 }
 
-/* SELECT */
 
 [data-testid="stForm"] [data-baseweb="select"] {
     color: #EAECEF;
 }
 
-/* CHECKBOX */
 
 [data-testid="stForm"] [data-testid="stCheckbox"] label {
     color: #929AA7 !important;
     font-size: .83rem;
 }
 
-/* SUBMIT BUTTON */
 
 div[data-testid="stFormSubmitButton"] > button {
     width: 100%;
