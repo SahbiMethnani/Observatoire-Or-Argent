@@ -101,7 +101,6 @@ st.markdown("""
     line-height: 1.8;
 }
 
-/* FORM CONTAINER */
 
 [data-testid="stForm"] {
     padding: 34px 36px 28px;
@@ -111,7 +110,6 @@ st.markdown("""
     box-shadow: 0 8px 30px rgba(0,0,0,.12);
 }
 
-/* FORM HEADINGS */
 
 [data-testid="stForm"] [data-testid="stMarkdownContainer"] h2 {
     margin: 0 0 8px;
