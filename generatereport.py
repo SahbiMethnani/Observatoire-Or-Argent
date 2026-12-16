@@ -16,6 +16,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 from modules.data import last_year, load_prices
+from modules.stats import PERIODS_PER_YEAR
 
 COLORS = {"Or": "#C9A227", "Argent": "#7F8C8D"}
 UNITS = {"Or": "USD/once", "Argent": "USD/once"}
@@ -40,7 +41,7 @@ def basic_stats(s):
         "Médiane": s.median(),
         "Variation totale (%)": (s.iloc[-1] / s.iloc[0] - 1) * 100,
         "Rendement annualisé (%)": cagr * 100,
-        "Volatilité annualisée (%)": r.std() * np.sqrt(252) * 100,
+        "Volatilité annualisée (%)": r.std() * np.sqrt(PERIODS_PER_YEAR) * 100,
         "Perte max. (drawdown, %)": max_drawdown(s) * 100,
     }
 
@@ -94,7 +95,7 @@ def newton_interpolation(s, n_nodes=8):
     }
 
 
-def derivatives(s, window=21):
+def derivatives(s, window=5):
     smooth = s.rolling(window, center=True, min_periods=1).mean()
     d1 = pd.Series(np.gradient(smooth.values), index=s.index)
     d1s = d1.rolling(window, center=True, min_periods=1).mean()
@@ -102,7 +103,7 @@ def derivatives(s, window=21):
     return smooth, d1s, d2
 
 
-def inflection_points(s, window=21, min_gap=15):
+def inflection_points(s, window=5, min_gap=2):
     smooth, d1, d2 = derivatives(s, window)
     d2s = d2.rolling(window, center=True, min_periods=1).mean()
     sign = np.sign(d2s.values)
@@ -192,7 +193,7 @@ def chart_inflection(s, metal, pts):
     smooth, _, _ = derivatives(s)
     fig, ax = plt.subplots(figsize=(8, 3.6))
     ax.plot(s.index, s, color=COLORS[metal], lw=0.9, alpha=0.6, label="Prix")
-    ax.plot(smooth.index, smooth, color="black", lw=1.4, label="Lissé (21 j)")
+    ax.plot(smooth.index, smooth, color="black", lw=1.4, label="Lissé (5 mois)")
     if pts:
         ax.scatter([p["Date"] for p in pts], [p["Prix"] for p in pts], color="red",
                    zorder=5, s=40, label="Points d'inflexion")
@@ -207,7 +208,7 @@ def chart_derivatives(s, metal):
     fig, axes = plt.subplots(2, 1, figsize=(8, 4.6), sharex=True)
     axes[0].plot(d1.index, d1, color="#2980B9", lw=1.1)
     axes[0].axhline(0, color="black", lw=0.7)
-    _style(axes[0], f"{metal} — dérivée première (pente par jour)")
+    _style(axes[0], f"{metal} — dérivée première (variation par mois)")
     axes[1].plot(d2.index, d2, color="#C0392B", lw=1.1)
     axes[1].axhline(0, color="black", lw=0.7)
     _style(axes[1], "Dérivée seconde (accélération)")
@@ -308,7 +309,7 @@ def build_report(df, sources=None, n_nodes=8, as_bytes=True):
 
     ly = last_year(df)
     corr = df.pct_change().dropna().corr()
-    cov = df.pct_change().dropna().cov() * 252
+    cov = df.pct_change().dropna().cov() * PERIODS_PER_YEAR
     corr_ly = ly.pct_change().dropna().corr()
     ratio = df["Or"] / df["Argent"]
 
@@ -333,7 +334,7 @@ def build_report(df, sources=None, n_nodes=8, as_bytes=True):
              f"{m} : dernier prix {fmt(s10.iloc[-1])} USD, soit {fmt((s10.iloc[-1]/s10.iloc[0]-1)*100, 1)} % "
              f"sur la période et {fmt((s1.iloc[-1]/s1.iloc[0]-1)*100, 1)} % sur la dernière année. "
              f"Tendance actuelle (dérivées lissées) : {trend_state(d1, d2)}.")
-    para(doc, f"Corrélation des rendements journaliers Or/Argent : {fmt(corr.loc['Or','Argent'])} "
+    para(doc, f"Corrélation des rendements mensuels Or/Argent : {fmt(corr.loc['Or','Argent'])} "
               f"(sur la dernière année : {fmt(corr_ly.loc['Or','Argent'])}). "
               f"Ratio Or/Argent actuel : {fmt(ratio.iloc[-1], 1)} (moyenne : {fmt(ratio.mean(), 1)}).")
 
@@ -353,7 +354,7 @@ def build_report(df, sources=None, n_nodes=8, as_bytes=True):
               "La dernière année civile est partielle.")
 
     doc.add_heading("3. Statistiques matricielles", 1)
-    para(doc, "Matrices calculées sur les rendements journaliers (covariance annualisée ×252).")
+    para(doc, "Matrices calculées sur les rendements mensuels (covariance annualisée ×12).")
     add_table(doc, ["Covariance annualisée", "Or", "Argent"],
               [[i, fmt(cov.loc[i, "Or"], 5), fmt(cov.loc[i, "Argent"], 5)] for i in cov.index],
               widths=[6, 4, 4])
@@ -391,8 +392,8 @@ def build_report(df, sources=None, n_nodes=8, as_bytes=True):
                   "(phénomène de Runge) : il sert à l'interpolation, pas à la prévision.")
 
     doc.add_heading("6. Dérivées et points d'inflexion", 1)
-    para(doc, "La courbe est lissée (moyenne mobile 21 jours) ; la dérivée première donne la pente "
-              "(variation de prix par jour) et la dérivée seconde la courbure. Un point d'inflexion "
+    para(doc, "La courbe est lissée (moyenne mobile 5 mois) ; la dérivée première donne la pente "
+              "(variation de prix par mois) et la dérivée seconde la courbure. Un point d'inflexion "
               "correspond à un changement de signe de la dérivée seconde.")
     for m in ["Or", "Argent"]:
         s1 = ly[m]
@@ -402,12 +403,12 @@ def build_report(df, sources=None, n_nodes=8, as_bytes=True):
         add_figure(doc, chart_inflection(s1, m, pts), f"Figure — {m} : points d'inflexion")
         add_figure(doc, chart_derivatives(s1, m), f"Figure — {m} : dérivées première et seconde")
         if pts:
-            add_table(doc, ["Date", "Prix", "Pente (USD/j)", "Changement"],
+            add_table(doc, ["Date", "Prix", "Pente (USD/mois)", "Changement"],
                       [[fdate(p["Date"]), fmt(p["Prix"]), fmt(p["Pente"], 3), p["Type"]] for p in pts],
                       widths=[3.5, 3.5, 3.5, 5])
         else:
             para(doc, "Aucun point d'inflexion détecté sur la période.")
-        para(doc, f"État actuel : pente = {fmt(d1.iloc[-1], 3)} USD/jour, courbure = {fmt(d2.iloc[-1], 4)} "
+        para(doc, f"État actuel : pente = {fmt(d1.iloc[-1], 3)} USD/mois, courbure = {fmt(d2.iloc[-1], 4)} "
                   f"→ {trend_state(d1, d2)}.")
 
     doc.add_heading("7. Conclusion", 1)

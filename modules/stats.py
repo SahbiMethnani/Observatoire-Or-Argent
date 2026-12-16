@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-TRADING_DAYS = 252
+PERIODS_PER_YEAR = 12
 
 
 def log_returns(df):
@@ -23,11 +23,11 @@ def rsi(s, n=14):
     return 100 - 100 / (1 + up / down)
 
 
-def rolling_volatility(s, window=30):
-    return np.log(s).diff().rolling(window).std() * np.sqrt(TRADING_DAYS) * 100
+def rolling_volatility(s, window=6):
+    return np.log(s).diff().rolling(window).std() * np.sqrt(PERIODS_PER_YEAR) * 100
 
 
-def bollinger(s, window=20, k=2.0):
+def bollinger(s, window=6, k=2.0):
     ma = s.rolling(window).mean()
     sd = s.rolling(window).std()
     return ma, ma + k * sd, ma - k * sd
@@ -45,7 +45,7 @@ def annual_table(s):
                 "Min": g.min(),
                 "Max": g.max(),
                 "Rendement %": (g.iloc[-1] / g.iloc[0] - 1) * 100,
-                "Volatilité ann. %": lr.std() * np.sqrt(TRADING_DAYS) * 100,
+                "Volatilité ann. %": lr.std() * np.sqrt(PERIODS_PER_YEAR) * 100,
                 "Drawdown max %": max_drawdown(g) * 100,
             }
         )
@@ -53,11 +53,7 @@ def annual_table(s):
 
 
 def monthly_returns(s):
-    try:
-        m = s.resample("ME").last()
-    except ValueError:
-        m = s.resample("M").last()
-    r = m.pct_change().dropna() * 100
+    r = s.pct_change().dropna() * 100
     t = pd.DataFrame({"Année": r.index.year, "Mois": r.index.month, "r": r.values})
     return t.pivot(index="Année", columns="Mois", values="r")
 
@@ -74,22 +70,22 @@ def ten_year_kpi(df, returns):
             "Plus bas": f"{df[m].min():,.2f}",
             "Date plus bas": str(df[m].idxmin().date()),
             "TCAM %": f"{((df[m].iloc[-1] / df[m].iloc[0]) ** (1 / years) - 1) * 100:.2f}",
-            "Volatilité annualisée %": f"{returns[m].std() * np.sqrt(TRADING_DAYS) * 100:.2f}",
+            "Volatilité annualisée %": f"{returns[m].std() * np.sqrt(PERIODS_PER_YEAR) * 100:.2f}",
             "Drawdown maximal %": f"{max_drawdown(df[m]) * 100:.2f}",
         }
     return pd.DataFrame(out)
 
 
 def year_description(prices, returns):
-    desc = pd.DataFrame({"Prix": prices.describe(), "Rendement journalier %": (returns * 100).describe()})
-    desc.loc["asymétrie (skew)", "Rendement journalier %"] = returns.skew()
-    desc.loc["kurtosis", "Rendement journalier %"] = returns.kurt()
+    desc = pd.DataFrame({"Prix": prices.describe(), "Rendement mensuel %": (returns * 100).describe()})
+    desc.loc["asymétrie (skew)", "Rendement mensuel %"] = returns.skew()
+    desc.loc["kurtosis", "Rendement mensuel %"] = returns.kurt()
     return desc.round(3)
 
 
 def matrix_stats(R):
     X = R.values
-    cov_m = np.cov(X, rowvar=False) * TRADING_DAYS
+    cov_m = np.cov(X, rowvar=False) * PERIODS_PER_YEAR
     cor_m = np.corrcoef(X, rowvar=False)
     cov_df = pd.DataFrame(cov_m, index=R.columns, columns=R.columns)
     cor_df = pd.DataFrame(cor_m, index=R.columns, columns=R.columns)
@@ -122,6 +118,6 @@ def return_summary(R):
             "Kurtosis": R.kurt(),
             "Min %": R.min() * 100,
             "Max %": R.max() * 100,
-            "VaR 95 % (jour) %": R.quantile(0.05) * 100,
+            "VaR 95 % (mois) %": R.quantile(0.05) * 100,
         }
     ).T

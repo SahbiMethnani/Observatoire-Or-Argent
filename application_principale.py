@@ -12,23 +12,32 @@ from modules import data, numerics, stats
 theme.register_plotly_theme()
 theme.inject_css()
 
-TD = stats.TRADING_DAYS
+PERIODS_PER_YEAR = stats.PERIODS_PER_YEAR
+DAYS_PER_MONTH = 365.25 / 12
 
 
 def sidebar():
     with st.sidebar:
         st.header("Paramètres")
         metal = st.selectbox("Métal (interpolation et dérivées)", list(data.METALS))
-        n_nodes = st.slider("Nombre de nœuds de Newton", 4, 25, 12)
+        n_nodes = st.slider("Nombre de nœuds de Newton (mois)", 4, 12, 8)
         node_type = st.radio("Répartition des nœuds", ["Tchebychev (recommandé)", "Équidistants"])
-        win = st.slider("Fenêtre de lissage Savitzky-Golay (jours)", 11, 101, 31, step=2)
-        if st.button("Rafraîchir les données"):
-            st.cache_data.clear()
-            st.rerun()
+        win = st.slider("Fenêtre de lissage Savitzky-Golay (mois)", 5, 11, 7, step=2)
+        if st.button("Mettre à jour le mois courant"):
+            try:
+                with st.spinner("Récupération des cotations quotidiennes et mise à jour des CSV..."):
+                    averages = data.update_monthly_prices()
+            except (OSError, RuntimeError, ValueError) as error:
+                st.error(f"Mise à jour impossible : {error}")
+            else:
+                st.success(
+                    "Moyenne mensuelle provisoire enregistrée — "
+                    f"Or : {averages['Or']:,.2f} $, Argent : {averages['Argent']:,.2f} $."
+                )
         st.markdown("---")
         st.caption(
-            "Sources : Yahoo Finance via yfinance (GC=F, SI=F), repli Stooq. Prix en USD par once troy "
-            "(contrats à terme continus). Ne constitue pas un conseil en investissement."
+            "Historique mensuel lu depuis or.csv et argent.csv. MetalpriceAPI sert uniquement "
+            "au bouton de mise à jour. Prix spot en USD par once troy; pas un conseil en investissement."
         )
     return metal, n_nodes, node_type, win
 
@@ -47,15 +56,14 @@ def header(df, df1, sources):
     cols = st.columns(4)
     for i, m in enumerate(data.METALS):
         last, prev = df[m].iloc[-1], df[m].iloc[-2]
-        cols[2 * i].metric(f"{m} - dernier prix", f"{last:,.2f} $", f"{(last / prev - 1) * 100:+.2f} % (jour)")
+        cols[2 * i].metric(f"{m} - dernier prix", f"{last:,.2f} $", f"{(last / prev - 1) * 100:+.2f} % (mois)")
         cols[2 * i + 1].metric(
             f"{m} - 12 mois",
             f"{(df1[m].iloc[-1] / df1[m].iloc[0] - 1) * 100:+.1f} %",
             f"10 ans : {(df[m].iloc[-1] / df[m].iloc[0] - 1) * 100:+.0f} %",
         )
     st.caption(
-        f"Données du {df.index[0]:%d/%m/%Y} au {df.index[-1]:%d/%m/%Y} - {len(df)} séances. "
-        f"Dernière séance disponible (pas de clôture le week-end ni les jours fériés). "
+        f"Données mensuelles du {df.index[0]:%m/%Y} au {df.index[-1]:%m/%Y} - {len(df)} mois. "
         f"Sources : Or = {sources.get('Or')}, Argent = {sources.get('Argent')}."
     )
 
@@ -89,11 +97,11 @@ def tab_overview(df, ret10):
 
 
 def tab_year(df, df1, ret1):
-    st.subheader(f"Analyse approfondie - 12 derniers mois ({df1.index[0]:%d/%m/%Y} → {df1.index[-1]:%d/%m/%Y})")
+    st.subheader(f"Analyse approfondie - 12 derniers mois ({df1.index[0]:%m/%Y} → {df1.index[-1]:%m/%Y})")
     mm = st.radio("Métal", list(data.METALS), horizontal=True, key="m_year")
     full = df[mm]
-    ma20, upper, lower = stats.bollinger(full, 20)
-    ma50, ma200 = full.rolling(50).mean(), full.rolling(200).mean()
+    ma6, upper, lower = stats.bollinger(full, 6)
+    ma3, ma12 = full.rolling(3).mean(), full.rolling(12).mean()
     sl = full.index >= df1.index[0]
 
     fig = go.Figure()
@@ -105,12 +113,12 @@ def tab_year(df, df1, ret1):
             fill="tonexty",
             line=dict(width=0),
             fillcolor="rgba(240,185,11,0.08)",
-            name="Bollinger 20j (±2σ)",
+            name="Bollinger 6 mois (±2σ)",
             hoverinfo="skip",
         )
     )
     fig.add_trace(go.Scatter(x=full.index[sl], y=full[sl], name="Prix", line=dict(color=theme.METAL_COLORS[mm], width=2.5)))
-    for nm, ser, col in (("MM 20", ma20, theme.BLUE), ("MM 50", ma50, theme.VIOLET), ("MM 200", ma200, theme.RED)):
+    for nm, ser, col in (("MM 3 mois", ma3, theme.BLUE), ("MM 6 mois", ma6, theme.VIOLET), ("MM 12 mois", ma12, theme.RED)):
         fig.add_trace(go.Scatter(x=full.index[sl], y=ser[sl], name=nm, line=dict(color=col, width=1.2)))
     fig.update_layout(title=f"{mm} - prix, moyennes mobiles et bandes de Bollinger", height=450)
     st.plotly_chart(fig, width="stretch")
@@ -119,23 +127,23 @@ def tab_year(df, df1, ret1):
     k = st.columns(5)
     k[0].metric("Plus haut 12 m", f"{s1.max():,.2f}", f"{s1.idxmax():%d/%m/%y}", delta_color="off")
     k[1].metric("Plus bas 12 m", f"{s1.min():,.2f}", f"{s1.idxmin():%d/%m/%y}", delta_color="off")
-    k[2].metric("Volatilité ann.", f"{r1.std() * np.sqrt(TD) * 100:.1f} %")
+    k[2].metric("Volatilité ann.", f"{r1.std() * np.sqrt(PERIODS_PER_YEAR) * 100:.1f} %")
     k[3].metric("Drawdown max", f"{stats.max_drawdown(s1) * 100:.1f} %")
-    k[4].metric("RSI (14)", f"{stats.rsi(full).iloc[-1]:.0f}")
+    k[4].metric("RSI (14 mois)", f"{stats.rsi(full).iloc[-1]:.0f}")
 
     a, b = st.columns(2)
     dd = stats.drawdown_series(s1)
     fd = go.Figure(go.Scatter(x=dd.index, y=dd, fill="tozeroy", line=dict(color=theme.RED), fillcolor="rgba(246,70,93,0.2)"))
     fd.update_layout(title="Drawdown (%)", height=320)
     a.plotly_chart(fd, width="stretch")
-    fh = px.histogram(r1 * 100, nbins=40, title="Distribution des rendements journaliers (%)", color_discrete_sequence=[theme.YELLOW])
+    fh = px.histogram(r1 * 100, nbins=40, title="Distribution des rendements mensuels (%)", color_discrete_sequence=[theme.YELLOW])
     fh.update_layout(height=320, showlegend=False)
     b.plotly_chart(fh, width="stretch")
 
     a, b = st.columns(2)
-    vol = stats.rolling_volatility(full, 30)
-    a.plotly_chart(theme.line_fig(vol[sl], "Volatilité glissante 30 j (% annualisé)", theme.BLUE, "%", 320), width="stretch")
-    fr = theme.line_fig(stats.rsi(full)[sl], "RSI 14 jours", theme.VIOLET, "RSI", 320)
+    vol = stats.rolling_volatility(full, 6)
+    a.plotly_chart(theme.line_fig(vol[sl], "Volatilité glissante 6 mois (% annualisé)", theme.BLUE, "%", 320), width="stretch")
+    fr = theme.line_fig(stats.rsi(full)[sl], "RSI 14 mois", theme.VIOLET, "RSI", 320)
     fr.add_hrect(y0=70, y1=100, fillcolor=theme.RED, opacity=0.1, line_width=0)
     fr.add_hrect(y0=0, y1=30, fillcolor=theme.GREEN, opacity=0.1, line_width=0)
     b.plotly_chart(fr, width="stretch")
@@ -171,13 +179,13 @@ def tab_matrices(ret10, ret1):
     k[2].metric("Conditionnement", f"{ms['cond']:.2f}")
     k[3].metric("Corrélation Or/Argent", f"{ms['cor'].iloc[0, 1]:.3f}")
 
-    st.markdown("**Résumé statistique par métal (rendements journaliers)**")
+    st.markdown("**Résumé statistique par métal (rendements mensuels)**")
     st.dataframe(stats.return_summary(R).round(4), width="stretch")
 
-    roll = ret10["Or"].rolling(60).corr(ret10["Argent"]).dropna()
-    st.plotly_chart(theme.line_fig(roll, "Corrélation glissante Or/Argent (60 séances)", theme.VIOLET, "corrélation"), width="stretch")
+    roll = ret10["Or"].rolling(12).corr(ret10["Argent"]).dropna()
+    st.plotly_chart(theme.line_fig(roll, "Corrélation glissante Or/Argent (12 mois)", theme.VIOLET, "corrélation"), width="stretch")
 
-    st.markdown(f"**Matrice des rendements (aperçu des {min(10, len(R))} dernières séances, en %)**")
+    st.markdown(f"**Matrice des rendements (aperçu des {min(10, len(R))} derniers mois, en %)**")
     st.dataframe((R.tail(10) * 100).round(3), width="stretch")
 
 
@@ -238,9 +246,9 @@ def tab_newton(nw, metal, node_type, n_nodes):
     d_in = st.date_input("Date", value=s.index[-1].date(), min_value=s.index[0].date(), max_value=s.index[-1].date())
     td = numerics.date_to_t(d_in, nw)
     pv = float(nw["poly"](td))
-    dv = float(nw["poly"].deriv(1)(td)) * 2 / nw["span"]
-    st.info(f"P({d_in}) = {pv:,.2f} USD/once ; pente P'(t) = {dv:+.3f} USD/once/jour.")
-    if node_type.startswith("Équi") and n_nodes > 14:
+    dv = float(nw["poly"].deriv(1)(td)) * 2 / nw["span"] * DAYS_PER_MONTH
+    st.info(f"P({d_in}) = {pv:,.2f} USD/once ; pente P'(t) ≈ {dv:+.3f} USD/once/mois.")
+    if node_type.startswith("Équi") and n_nodes > 8:
         st.warning(
             "Phénomène de Runge : avec beaucoup de nœuds équidistants, le polynôme oscille aux extrémités. "
             "Les nœuds de Tchebychev corrigent ce problème."
@@ -256,18 +264,18 @@ def tab_derivatives(df, df1, nw, metal, win):
         rows.append(
             {
                 "Métal": m,
-                "f' (USD/jour)": d1m[-1],
-                "f'' (USD/jour²)": d2m[-1],
+                "f' (USD/mois)": d1m[-1],
+                "f'' (USD/mois²)": d2m[-1],
                 "État actuel": numerics.state_text(d1m[-1], d2m[-1]),
             }
         )
-    st.markdown("**État actuel (dernière séance, dérivées lissées)**")
+    st.markdown("**État actuel (dernier mois, dérivées lissées)**")
     st.dataframe(pd.DataFrame(rows).set_index("Métal").round(4), width="stretch")
 
     st.markdown("### A. Dérivées numériques des données (Savitzky-Golay)")
     per = st.radio("Période", ["12 derniers mois", "10 ans"], horizontal=True, key="per_d")
     ser = df1[metal] if per.startswith("12") else df[metal]
-    w_use = win if per.startswith("12") else win * 5
+    w_use = win
     sm, d1, d2, w_eff = numerics.sg_derivatives(ser, w_use)
     ext, inf = numerics.sign_changes(d1), numerics.sign_changes(d2)
 
@@ -276,7 +284,7 @@ def tab_derivatives(df, df1, nw, metal, win):
         cols=1,
         shared_xaxes=True,
         vertical_spacing=0.04,
-        subplot_titles=("Prix lissé", "Dérivée première f' (USD/jour)", "Dérivée seconde f'' (USD/jour²)"),
+        subplot_titles=("Prix lissé", "Dérivée première f' (USD/mois)", "Dérivée seconde f'' (USD/mois²)"),
     )
     fig.add_trace(go.Scatter(x=ser.index, y=ser.values, name="Prix", line=dict(color=theme.METAL_COLORS[metal], width=1), opacity=0.45), 1, 1)
     fig.add_trace(go.Scatter(x=ser.index, y=sm, name="Lissé", line=dict(color=theme.TEXT, width=2)), 1, 1)
@@ -304,7 +312,7 @@ def tab_derivatives(df, df1, nw, metal, win):
     st.plotly_chart(fig, width="stretch")
 
     st.caption(
-        f"Fenêtre effective : {w_eff} séances, polynôme local de degré 3. "
+        f"Fenêtre effective : {w_eff} mois, polynôme local de degré 3. "
         f"{len(inf)} point(s) d'inflexion et {len(ext)} extremum(s) détectés. "
         "Augmenter la fenêtre élimine les inflexions dues au bruit."
     )
@@ -346,7 +354,7 @@ def tab_derivatives(df, df1, nw, metal, win):
         cols=1,
         shared_xaxes=True,
         vertical_spacing=0.04,
-        subplot_titles=("P(t) et points d'inflexion", "P'(t) (USD/jour)", "P''(t) (USD/jour²)"),
+        subplot_titles=("P(t) et points d'inflexion", "P'(t) (USD/mois)", "P''(t) (USD/mois²)"),
     )
     figp.add_trace(go.Scatter(x=sN.index, y=nw["y"], name="Prix", line=dict(color=theme.METAL_COLORS[metal], width=1), opacity=0.45), 1, 1)
     figp.add_trace(go.Scatter(x=sN.index, y=nw["yhat"], name="P(t)", line=dict(color=theme.RED, width=2)), 1, 1)
@@ -362,8 +370,8 @@ def tab_derivatives(df, df1, nw, metal, win):
             1,
             1,
         )
-    figp.add_trace(go.Scatter(x=sN.index, y=p1(nw["t"]) * sc1, name="P'", line=dict(color=theme.BLUE)), 2, 1)
-    figp.add_trace(go.Scatter(x=sN.index, y=p2(nw["t"]) * sc2, name="P''", line=dict(color=theme.VIOLET)), 3, 1)
+    figp.add_trace(go.Scatter(x=sN.index, y=p1(nw["t"]) * sc1 * DAYS_PER_MONTH, name="P'", line=dict(color=theme.BLUE)), 2, 1)
+    figp.add_trace(go.Scatter(x=sN.index, y=p2(nw["t"]) * sc2 * DAYS_PER_MONTH**2, name="P''", line=dict(color=theme.VIOLET)), 3, 1)
     figp.add_hline(y=0, line_dash="dot", line_color=theme.MUTED, row=2, col=1)
     figp.add_hline(y=0, line_dash="dot", line_color=theme.MUTED, row=3, col=1)
     lo, hi = nw["y"].min(), nw["y"].max()
@@ -398,7 +406,8 @@ def tab_derivatives(df, df1, nw, metal, win):
     )
     tN = nw["t"][-1]
     st.info(
-        f"État de P à la dernière séance : P' = {p1(tN) * sc1:+.3f} USD/jour, P'' = {p2(tN) * sc2:+.4f} USD/jour² → "
+        f"État de P au dernier mois : P' = {p1(tN) * sc1 * DAYS_PER_MONTH:+.3f} USD/mois, "
+        f"P'' = {p2(tN) * sc2 * DAYS_PER_MONTH**2:+.4f} USD/mois² → "
         f"{numerics.state_text(p1(tN), p2(tN))}. Attention : les valeurs aux bords du polynôme sont sensibles (effet de bord)."
     )
 
@@ -406,11 +415,12 @@ def tab_derivatives(df, df1, nw, metal, win):
 def tab_method():
     st.subheader("Méthodologie")
     st.markdown(
-        "**Données.** Prix de clôture journaliers des contrats à terme continus sur l'or (`GC=F`) et l'argent (`SI=F`), "
-        "obtenus via la bibliothèque open source `yfinance`; repli automatique sur les CSV ouverts de Stooq."
+        "**Données.** Historique mensuel lu depuis `or.csv` et `argent.csv`, en USD par once troy. "
+        "Le bouton de mise à jour récupère les cotations quotidiennes du mois courant sur MetalpriceAPI, "
+        "en calcule la moyenne provisoire et remplace la ligne de ce mois dans les CSV."
     )
     st.markdown("**Rendement logarithmique, volatilité annualisée, covariance annualisée**")
-    st.latex(r"r_t=\ln\frac{S_t}{S_{t-1}},\qquad \sigma_{ann}=\sigma_{jour}\sqrt{252},\qquad \Sigma_{ann}=252\cdot\mathrm{Cov}(r)")
+    st.latex(r"r_t=\ln\frac{S_t}{S_{t-1}},\qquad \sigma_{ann}=\sigma_{mois}\sqrt{12},\qquad \Sigma_{ann}=12\cdot\mathrm{Cov}(r)")
     st.markdown("**Différences divisées de Newton**")
     st.latex(r"f[x_i]=f(x_i),\qquad f[x_i,\dots,x_{i+k}]=\frac{f[x_{i+1},\dots,x_{i+k}]-f[x_i,\dots,x_{i+k-1}]}{x_{i+k}-x_i}")
     st.markdown(
@@ -431,12 +441,23 @@ def tab_method():
 metal, n_nodes, node_type, win = sidebar()
 df, sources = data.load_prices(10)
 
+if sources.get("_warning"):
+    st.warning(sources["_warning"])
+
 if df.empty:
-    st.error("Impossible de récupérer les prix via les API. Vérifiez la connexion Internet ou importez un CSV.")
-    up = st.file_uploader("CSV de secours (colonnes : Date, Or, Argent)", type="csv")
+    st.error("Impossible de lire les CSV mensuels. Vérifiez or.csv et argent.csv ou importez un CSV combiné.")
+    up = st.file_uploader("CSV mensuel combiné (colonnes : Date, Or, Argent)", type="csv")
     if up is None:
         st.stop()
-    df = pd.read_csv(up, parse_dates=["Date"], index_col="Date").sort_index().dropna()
+    uploaded = pd.read_csv(up)
+    if not {"Date", "Or", "Argent"}.issubset(uploaded.columns):
+        st.error("Le CSV importé doit contenir les colonnes Date, Or et Argent.")
+        st.stop()
+    uploaded["Date"] = pd.to_datetime(uploaded["Date"], errors="raise")
+    uploaded[["Or", "Argent"]] = uploaded[["Or", "Argent"]].apply(pd.to_numeric, errors="raise")
+    uploaded = uploaded.set_index("Date")[["Or", "Argent"]]
+    uploaded.index = uploaded.index.to_period("M").to_timestamp()
+    df = uploaded.groupby(level=0).mean().sort_index().dropna()
     sources = {"Or": "CSV importé", "Argent": "CSV importé"}
 
 df1 = data.last_year(df)
@@ -448,7 +469,7 @@ header(df, df1, sources)
 tabs = st.tabs(
     [
         "Vue 10 ans",
-        "Année en cours",
+        "12 derniers mois",
         "Matrices & statistiques",
         "Interpolation de Newton",
         "Dérivées & inflexions",
