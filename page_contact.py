@@ -16,9 +16,7 @@ theme.inject_css()
 st.markdown("""
 
 <style>
-/* ==========================================
-   CONTACT PAGE — PROFESSIONAL SAAS DESIGN
-========================================== */
+
 
 .block-container {
     max-width: 1040px;
@@ -26,7 +24,6 @@ st.markdown("""
     padding-bottom: 3.5rem;
 }
 
-/* HEADER */
 
 .contact-header {
     position: relative;
@@ -126,7 +123,6 @@ st.markdown("""
     font-weight: 600;
 }
 
-/* LABELS */
 
 [data-testid="stForm"] label,
 [data-testid="stForm"] [data-testid="stWidgetLabel"] p {
@@ -136,7 +132,6 @@ st.markdown("""
     letter-spacing: .1px;
 }
 
-/* INPUTS */
 
 [data-testid="stForm"] [data-baseweb="input"] > div,
 [data-testid="stForm"] [data-baseweb="textarea"] > div,
@@ -213,7 +208,6 @@ div[data-testid="stFormSubmitButton"] > button:active {
     transform: translateY(0);
 }
 
-/* CONTACT INFORMATION */
 
 .contact-info {
     display: flex;
@@ -258,19 +252,16 @@ div[data-testid="stFormSubmitButton"] > button:active {
     line-height: 1.5;
 }
 
-/* STREAMLIT MESSAGES */
 
 [data-testid="stAlert"] {
     border-radius: 9px;
 }
 
-/* DIVIDERS */
 
 [data-testid="stForm"] hr {
     border-color: #303640;
 }
 
-/* MOBILE */
 
 @media (max-width: 640px) {
 
