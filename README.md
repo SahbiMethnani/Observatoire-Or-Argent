@@ -27,6 +27,32 @@ Le site joue le rôle d'un poste d'analyse pour un étudiant, un analyste ou un 
 | Peut-on modéliser la courbe ? | Interpolation polynomiale de Newton sur la dernière année |
 | La tendance accélère-t-elle ou ralentit-elle ? | Dérivées première et seconde, points d'inflexion, extrema |
 
+### Fonctionnement fonctionnel
+
+L'application est un outil d'observation et d'aide à la compréhension du marché. Elle rassemble l'historique de l'or et de l'argent, calcule des indicateurs à partir de ces cours, puis les présente sous forme de graphiques, de tableaux et de commentaires méthodologiques. Elle s'adresse notamment à un étudiant ou à un analyste qui souhaite comparer les deux métaux et étudier leurs tendances. Elle ne passe pas d'ordre de marché et ne remplace pas un conseil financier.
+
+#### Parcours dans l'application principale
+
+1. **Charger les observations.** Au démarrage, l'application lit les historiques mensuels de `or.csv` et `argent.csv`. Elle aligne les dates communes et affiche la période disponible et la provenance des séries. Si ces fichiers ne peuvent pas être lus, un CSV combiné peut être importé avec les colonnes `Date`, `Or` et `Argent`.
+2. **Faire le point sur le marché.** L'en-tête donne les derniers prix enregistrés, leurs variations mensuelles et sur 12 mois, ainsi que le ratio Or/Argent.
+3. **Explorer l'historique.** L'onglet « Vue 10 ans » compare les courbes et leurs performances (base 100), montre le ratio Or/Argent, les bilans annuels et des indicateurs de long terme.
+4. **Étudier les 12 derniers mois.** L'onglet correspondant détaille prix, moyennes mobiles, bandes de Bollinger, plus haut et plus bas, volatilité, drawdown, RSI, rendements mensuels et statistiques descriptives.
+5. **Comparer les métaux.** « Matrices & statistiques » présente les rendements, leur covariance et corrélation, une analyse en composantes principales (ACP) et l'évolution de la corrélation glissante. Les calculs peuvent porter sur dix ans ou sur les 12 derniers mois.
+6. **Examiner la dynamique.** Les onglets « Interpolation de Newton » et « Dérivées & inflexions » permettent de choisir le métal et les paramètres d'analyse, d'observer une courbe ajustée, ses dérivées, ses extrema et ses changements de courbure.
+7. **Comprendre les calculs.** L'onglet « Méthodologie » décrit les principales méthodes et leurs limites.
+
+#### Mise à jour des cours
+
+Les données d'analyse restent **mensuelles**. Les CSV ne sont pas actualisés automatiquement ni à intervalle journalier ou hebdomadaire : il faut cliquer sur **« Mettre à jour le mois courant »** dans la barre latérale. À ce moment-là, l'application appelle MetalpriceAPI pour obtenir les cotations quotidiennes XAU et XAG depuis le premier jour du mois jusqu'à la date du jour, calcule une moyenne provisoire pour chaque métal, puis remplace ou ajoute l'observation du mois courant dans les deux CSV. Les autres mois ne sont pas recalculés. La valeur du mois en cours est donc une moyenne partielle susceptible d'évoluer lors d'une nouvelle mise à jour.
+
+#### Analyse approfondie d'un rapport
+
+La page « Interpret Analyse Profond » affiche le rapport Word `rapport_or_argent.docx` fourni avec le projet, son texte et ses images, puis permet de demander une analyse à un modèle Gemini configuré dans l'application. L'analyse vise à structurer les observations sur l'or, l'argent, les tendances, les risques et les opportunités. Elle dépend de la disponibilité du rapport, de la configuration de la clé API Gemini et du service externe. Les conclusions générées restent à vérifier et ne garantissent pas l'évolution future des cours.
+
+#### Contact
+
+La page « Contact » permet à l'utilisateur de transmettre un message via le formulaire proposé par l'application.
+
 ## 2. Concepts utilisés
 
 ### Indicateurs de marché
@@ -75,6 +101,7 @@ Le site joue le rôle d'un poste d'analyse pour un étudiant, un analyste ou un 
 ## 3. Sources de données
 
 - Les historiques mensuels sont lus depuis `or.csv` (`Date`, `Price`) et `argent.csv` (`date`, `price_usd_per_troy_ounce`).
-- Le bouton **Mettre à jour le mois courant** utilise MetalpriceAPI (clé `Metalprice.api_key_metal` dans `config.toml`) pour récupérer séparément les cotations quotidiennes XAU et XAG depuis le début du mois. Il calcule la moyenne provisoire du mois et remplace l'observation mensuelle correspondante dans chaque CSV.
+- La mise à jour est déclenchée manuellement avec le bouton **Mettre à jour le mois courant**. MetalpriceAPI (clé `Metalprice.api_key_metal` dans `config.toml`) fournit séparément les cotations quotidiennes XAU et XAG depuis le début du mois; l'application en calcule la moyenne provisoire et remplace l'observation mensuelle correspondante dans chaque CSV. Il n'y a pas de tâche de mise à jour automatique.
 - Les affichages et indicateurs utilisent une fréquence mensuelle; aucune cotation quotidienne n'est ajoutée aux historiques mensuels.
-- Un CSV combiné peut aussi être importé dans l'application avec les colonnes `Date`, `Or` et `Argent`.
+- Si les historiques habituels ne sont pas lisibles, un CSV combiné peut être importé avec les colonnes `Date`, `Or` et `Argent`.
+- Les prix sont des cours spot en USD par once troy; les résultats décrivent les données disponibles et ne constituent pas une recommandation d'achat ou de vente.
